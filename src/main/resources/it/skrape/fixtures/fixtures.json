@@ -76,6 +76,15 @@
       "status": 200,
       "selector": "#session",
       "expectedTexts": ["Cookie received"]
+    },
+    {
+      "id": "redirect-frame",
+      "path": "/frames",
+      "finalPath": "/frames/missing",
+      "status": 404,
+      "headers": {"X-Document": "main"},
+      "selector": "h1",
+      "expectedTexts": ["Article not found"]
     }
   ]
 }

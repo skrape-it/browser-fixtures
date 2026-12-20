@@ -1,5 +1,9 @@
 package it.skrape.fixtures
 
+import com.github.tomakehurst.wiremock.client.WireMock.get
+import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.okJson
+import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.microsoft.playwright.Browser
 import com.microsoft.playwright.BrowserType
 import com.microsoft.playwright.Locator
@@ -7,10 +11,6 @@ import com.microsoft.playwright.Playwright
 import com.microsoft.playwright.Response
 import com.microsoft.playwright.options.WaitForSelectorState
 import java.nio.file.Path
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import strikt.api.expectThat
 import strikt.assertions.isEqualTo
@@ -27,44 +27,56 @@ internal class ChromiumTest {
 
         Playwright.create(driver).use { playwright ->
             playwright.chromium().launch(options).use { browser ->
-                Fixtures().use { fixtures ->
-                    for (case in fixtures.cases()) browser.verify(fixtures.baseUrl, case)
+                Fixtures().use { browser.verifyCatalog(it.baseUrl) }
+                withWireMockFixtures {
+                    browser.verifyCatalog(baseUrl())
+                    resetRequests()
+                    stubFor(get("/products.json").willReturn(okJson("""["Matcha","Oolong"]""")))
+                    val products = fixtureCases().single { it.id == "delayed-products" }
+                    browser.verify(baseUrl(), products.copy(expectedTexts = listOf("Matcha", "Oolong")))
+                    verify(1, getRequestedFor(urlEqualTo("/products.json")))
                 }
             }
         }
     }
 
-    private fun Browser.verify(origin: String, case: JsonObject) = newContext().use { context ->
+    private fun Browser.verifyCatalog(origin: String) {
+        val cases = fixtureCases(origin.request("/fixtures.json").body())
+        expectThat(cases).isEqualTo(fixtureCases())
+        for (case in cases) verify(origin, case)
+    }
+
+    private fun Browser.verify(origin: String, case: FixtureCase) = newContext().use { context ->
         val page = context.newPage()
         page.setDefaultTimeout(5_000.0)
         var navigation: Response? = null
-        page.onResponse { if (it.request().isNavigationRequest) navigation = it }
-        page.navigate(origin + case.string("path"))
-        for (entry in case["actions"]?.jsonArray.orEmpty()) {
-            val action = entry.jsonObject
-            val target = page.locator(action.string("selector"))
-            when (action.string("type")) {
-                "waitFor" -> target.waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED))
-                "fill" -> target.fill(action.string("value"))
-                "click" -> target.click()
-                else -> error("Unknown action $action")
+        page.onResponse { response ->
+            if (response.request().isNavigationRequest && response.frame() == page.mainFrame()) navigation = response
+        }
+        page.navigate(origin + case.path)
+        for (action in case.actions) {
+            val target = page.locator(action.selector)
+            when (action) {
+                is FixtureAction.WaitFor ->
+                    target.waitFor(Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED))
+                is FixtureAction.Fill -> target.fill(action.value)
+                is FixtureAction.Click -> target.click()
             }
         }
 
-        val id = case.string("id")
+        val id = case.id
         val response = checkNotNull(navigation) { "Missing response for $id" }
-        val destination = case["finalPath"]?.jsonPrimitive?.content ?: case.string("path")
-        expectThat(page.url()).describedAs("URL for $id").isEqualTo(origin + destination)
-        expectThat(response.status()).describedAs("HTTP status for $id").isEqualTo(case.string("status").toInt())
-        for ((key, value) in case["headers"]?.jsonObject.orEmpty()) {
+        expectThat(page.url()).describedAs("URL for $id").isEqualTo(origin + case.finalPath)
+        expectThat(response.status()).describedAs("HTTP status for $id").isEqualTo(case.status)
+        for ((key, value) in case.headers) {
             expectThat(response.headerValue(key)).describedAs("$key header for $id")
-                .isEqualTo(value.jsonPrimitive.content)
+                .isEqualTo(value)
         }
         val cookies = context.cookies().associate { it.name to it.value }
-        for ((key, value) in case["cookies"]?.jsonObject.orEmpty()) {
-            expectThat(cookies[key]).describedAs("$key cookie for $id").isEqualTo(value.jsonPrimitive.content)
+        for ((key, value) in case.cookies) {
+            expectThat(cookies[key]).describedAs("$key cookie for $id").isEqualTo(value)
         }
-        expectThat(page.locator(case.string("selector")).allTextContents()).describedAs("Texts for $id")
-            .isEqualTo(case.getValue("expectedTexts").jsonArray.map { it.jsonPrimitive.content })
+        expectThat(page.locator(case.selector).allTextContents()).describedAs("Texts for $id")
+            .isEqualTo(case.expectedTexts)
     }
 }

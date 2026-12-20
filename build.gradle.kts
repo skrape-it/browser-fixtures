@@ -1,9 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-plugins { kotlin("jvm") version "2.5.0" }
+plugins {
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
+}
 
 group = "it.skrape"
-version = "0.1.0"
+version = "0.2.0"
 
 repositories { mavenCentral() }
 
@@ -11,7 +14,13 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("io.strikt:strikt-core:0.35.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    // Optional integrations. Neither dependency travels with the plain HTTP server.
+    val wiremock = "org.wiremock:wiremock-standalone:3.13.2"
+    val json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
+    compileOnly(wiremock)
+    compileOnly(json)
+    testImplementation(wiremock)
+    testImplementation(json)
 }
 
 kotlin {
@@ -25,7 +34,13 @@ kotlin {
 
 tasks.compileJava { options.release.set(17) }
 tasks.compileTestJava { options.release.set(17) }
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    providers.gradleProperty("todoArchive").orNull?.let { archive ->
+        inputs.file(archive)
+        systemProperty("todo.archive", file(archive).absolutePath)
+    }
+}
 
 tasks.withType<Jar>().configureEach {
     from("LICENSE") { into("META-INF/browser-fixtures") }

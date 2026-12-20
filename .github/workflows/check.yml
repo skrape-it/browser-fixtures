@@ -26,11 +26,13 @@ jobs:
           distribution: liberica
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Fetch the pinned TodoMVC distribution
+        run: curl -fsSL --retry 3 https://codeload.github.com/tastejs/todomvc/zip/ff43b02e59dfa604386bb382034b2cd07c2bcd8a -o "${{ runner.temp }}/todo.zip"
       - name: Check HTTP and Chromium expectations
         env:
           SKRAPE_CHROMIUM: /usr/bin/google-chrome
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: ./gradlew -Pchromium check assemble
+        run: ./gradlew -Pchromium -PtodoArchive="${{ runner.temp }}/todo.zip" check assemble
       - name: Smoke test container with a read-only filesystem
         run: |
           docker build -t local-fixtures .
