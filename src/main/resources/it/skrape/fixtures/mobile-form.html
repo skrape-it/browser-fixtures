@@ -1,0 +1,10 @@
+<!doctype html>
+<form action="/mobile-result"><input name="q"><button type="submit">Submit</button></form>
+<script>
+    window.skrapeFixtureTransform = value => value + '-javascript';
+    setTimeout(() => {
+        const ready = document.createElement('p');
+        ready.id = 'ready';
+        document.body.append(ready);
+    }, 60);
+</script>

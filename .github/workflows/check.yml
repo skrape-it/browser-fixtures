@@ -1,0 +1,83 @@
+name: Test and distribute fixtures
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: liberica
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Check HTTP and Chromium expectations
+        env:
+          SKRAPE_CHROMIUM: /usr/bin/google-chrome
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: ./gradlew -Pchromium check assemble
+      - name: Smoke test container with a read-only filesystem
+        run: |
+          docker build -t local-fixtures .
+          id=$(docker run --rm -d --read-only --cap-drop ALL -p 127.0.0.1:8080:8080 local-fixtures)
+          trap 'docker stop "$id"' EXIT
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 5 http://127.0.0.1:8080/fixtures.json -o build/served.json
+          cmp build/served.json src/main/resources/it/skrape/fixtures/fixtures.json
+      - name: Collect verified jars
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cd build/libs
+          version=${GITHUB_REF_NAME#v}
+          test -f "browser-fixtures-$version.jar"
+          test -f "browser-fixtures-$version-all.jar"
+          sha256sum *.jar > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: verified-jars
+          path: build/libs
+          retention-days: 3
+  publish:
+    needs: check
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-jars
+          path: build/libs
+      - name: Publish versioned image and release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd build/libs && sha256sum -c SHA256SUMS)
+          version=${GITHUB_REF_NAME#v}
+          image="ghcr.io/skrape-it/browser-fixtures:$version"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 --tag "$image" --push .
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Browser fixtures $version" \
+            --notes "Kotlin/JVM library, runnable JAR, fixture manifest and image at \`$image\`." \
+            build/libs/*.jar build/libs/SHA256SUMS src/main/resources/it/skrape/fixtures/fixtures.json

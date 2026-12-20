@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "static",
+      "path": "/static",
+      "status": 200,
+      "selector": "#static",
+      "expectedTexts": ["Static fixture"]
+    },
+    {
+      "id": "delayed-products",
+      "path": "/products",
+      "status": 200,
+      "actions": [
+        {"type": "waitFor", "selector": "#catalog[data-loaded=true]"}
+      ],
+      "selector": ".product",
+      "expectedTexts": ["Coffee", "Tea", "Water"]
+    },
+    {
+      "id": "plain-form",
+      "path": "/plain-form",
+      "actions": [
+        {"type": "fill", "selector": "input[name=q]", "value": "Kotlin"},
+        {"type": "click", "selector": "button[type=submit]"}
+      ],
+      "finalPath": "/plain-result?q=Kotlin",
+      "status": 200,
+      "selector": "#plain-result",
+      "expectedTexts": ["Kotlin"]
+    },
+    {
+      "id": "mobile-form",
+      "path": "/mobile-form",
+      "actions": [
+        {"type": "waitFor", "selector": "#ready"},
+        {"type": "fill", "selector": "input[name=q]", "value": "mobile-javascript"},
+        {"type": "click", "selector": "button[type=submit]"}
+      ],
+      "finalPath": "/mobile-result?q=mobile-javascript",
+      "status": 418,
+      "selector": "#mobile-result",
+      "expectedTexts": ["mobile-javascript"]
+    },
+    {
+      "id": "redirect-module-fetch",
+      "path": "/start",
+      "actions": [
+        {"type": "waitFor", "selector": "#ready"}
+      ],
+      "finalPath": "/page",
+      "status": 418,
+      "headers": {"X-Fixture": "navigation"},
+      "cookies": {"first": "one", "second": "two"},
+      "selector": "#ready",
+      "expectedTexts": ["async fetch completed"]
+    },
+    {
+      "id": "csp-submit",
+      "path": "/csp-page",
+      "actions": [
+        {"type": "waitFor", "selector": "#ready"},
+        {"type": "fill", "selector": "input[name=name]", "value": "skrape \"it\""},
+        {"type": "click", "selector": "button[type=submit]"}
+      ],
+      "status": 418,
+      "headers": {"Content-Security-Policy": "script-src 'self'"},
+      "selector": "#submitted",
+      "expectedTexts": ["submitted:skrape \"it\""]
+    },
+    {
+      "id": "cookie-redirect",
+      "path": "/cookies",
+      "finalPath": "/cookies/result",
+      "status": 200,
+      "selector": "#session",
+      "expectedTexts": ["Cookie received"]
+    }
+  ]
+}
