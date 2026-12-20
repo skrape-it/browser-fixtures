@@ -79,5 +79,5 @@ jobs:
           docker buildx create --use
           docker buildx build --platform linux/amd64,linux/arm64 --tag "$image" --push .
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Browser fixtures $version" \
-            --notes "Kotlin/JVM library, runnable JAR, fixture manifest and image at \`$image\`." \
+            --notes "Kotlin/JVM library, runnable JAR, fixture manifest and organization image (package access required) at \`$image\`." \
             build/libs/*.jar build/libs/SHA256SUMS src/main/resources/it/skrape/fixtures/fixtures.json

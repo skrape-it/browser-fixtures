@@ -20,13 +20,22 @@ contains a stale item. After fetching JSON the script replaces it with
 Coffee, Tea and Water. A client reading too early fails this case.
 
 Pass `--port 0` for an unused port. The default listener accepts local
-connections only. To run the container with a loopback port on the host, use the following command.
+connections only.
+
+## Run in Docker
+
+From a checkout of this release, build the same executable JAR and image
+locally. This works without access to the organization's private package
+registry. Bind the container port to loopback on the host.
 
 ```sh
-docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8080:8080 \
-  ghcr.io/skrape-it/browser-fixtures:0.1.0
+./gradlew standalone
+docker build -t browser-fixtures:0.1.0 .
+docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8080:8080 browser-fixtures:0.1.0
 ```
 
+With package access you can use the prebuilt
+`ghcr.io/skrape-it/browser-fixtures:0.1.0` for Linux amd64 or arm64.
 The container sets `--bind 0.0.0.0` inside its network namespace. The
 server has no authentication. Keep the port local to the test environment.
 
